@@ -233,15 +233,6 @@ internal sealed class AppBarHelper
     private int ToPhysicalPx(double dip) => (int)(dip * GetScreenDpi(_screen) / 96.0);
 
     /// <summary>
-    /// WPF system DPI scale (e.g. 1.5 at 150%).
-    /// Dividing physical pixels by this gives WPF logical units.
-    /// Clamped to ≥ 0.1 to guard against pathological values.
-    /// </summary>
-    private double SystemDpiScale =>
-        Math.Max(0.1,
-            PresentationSource.FromVisual(_window)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0);
-
-    /// <summary>
     /// Converts a physical-pixel rect to WPF logical units and applies it to the window.
     /// Also re-asserts HWND_TOPMOST after every move, because WPF's internal SetWindowPos
     /// (called when Window.Left/Top/Width/Height are set) uses SWP_NOZORDER and can let
@@ -252,7 +243,13 @@ internal sealed class AppBarHelper
         // Guard: WPF throws if Width or Height is ≤ 0.
         if (width <= 0 || height <= 0) return;
 
-        var s = SystemDpiScale;
+        // Use the TARGET screen's DPI for the logical-unit conversion.
+        // CompositionTarget.TransformToDevice.M11 (the old approach) reflects the monitor
+        // the window is currently on, not where it is going — it is stale during cross-monitor
+        // transitions. With the Per-Monitor V2 manifest, WPF interprets Window.Left/Width etc.
+        // in the target monitor's DIP space, so dividing by the target monitor's DPI scale
+        // is correct and avoids gaps / overlaps on mixed-DPI setups.
+        var s = GetScreenDpi(_screen) / 96.0;
         _window.Left   = left   / s;
         _window.Top    = top    / s;
         _window.Width  = width  / s;
